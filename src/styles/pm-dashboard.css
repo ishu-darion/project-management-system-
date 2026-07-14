@@ -1,0 +1,49 @@
+.pm-dashboard__top{
+  margin-top: 8px;
+}
+
+.pm-dashboard__title{
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+.pm-dashboard__subtitle{
+  margin-top: 6px;
+  color: #64748b;
+}
+
+/* Main responsive analytics layout */
+.analytics-layout{
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 22px;
+  margin-top: 18px;
+}
+
+.pm-dashboard__right-stack{
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+@media (max-width: 1024px){
+  .analytics-layout{
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px){
+  .pm-dashboard__title{
+    font-size: 22px;
+  }
+
+  .analytics-layout{
+    gap: 14px;
+  }
+
+  .pm-dashboard__right-stack{
+    gap: 14px;
+  }
+}
+
