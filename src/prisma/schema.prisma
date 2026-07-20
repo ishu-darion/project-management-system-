@@ -1,7 +1,491 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Darion PMS — Prisma Database Schema
+// PostgreSQL via Supabase  •  Prisma Client v7
+// ─────────────────────────────────────────────────────────────────────────────
+
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  ENUMS                                                                  ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  MEMBER
+  VIEWER
+}
+
+enum ProjectStatus {
+  ACTIVE
+  COMPLETED
+  ON_HOLD
+  ARCHIVED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum NotificationType {
+  TASK
+  PROJECT
+  COMMENT
+  ALERT
+  SYSTEM
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum ActivityAction {
+  CREATED
+  UPDATED
+  DELETED
+  COMMENTED
+  ASSIGNED
+  STATUS_CHANGED
+  COMPLETED
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  USER & AUTH                                                            ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// Core user account — linked to Supabase Auth via `authId`.
+model User {
+  id        String   @id @default(cuid())
+  authId    String?  @unique @map("auth_id") // Supabase Auth UID
+  name      String
+  email     String   @unique
+  avatarUrl String?  @map("avatar_url")
+  initials  String?  // Cached initials for UI avatars (e.g. "PD")
+  phone     String?
+  timezone  String?  @default("UTC")
+  isActive  Boolean  @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relationships
+  workspaceMembers  WorkspaceMember[]
+  ownedWorkspaces   Workspace[]        @relation("WorkspaceOwner")
+  assignedTasks     Task[]             @relation("TaskAssignee")
+  createdTasks      Task[]             @relation("TaskCreator")
+  createdProjects   Project[]          @relation("ProjectCreator")
+  projectMembers    ProjectMember[]
+  teamMembers       TeamMember[]
+  notifications     Notification[]
+  comments          Comment[]
+  activityLogs      ActivityLog[]
+  calendarEvents    CalendarEvent[]    @relation("EventCreator")
+  eventAttendees    EventAttendee[]
+  sentInvites       Invite[]           @relation("InviteSender")
+
+  @@map("users")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  WORKSPACE  (Multi-tenancy root)                                        ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// Top-level organizational container. All projects, teams, etc. belong to a workspace.
+model Workspace {
+  id          String  @id @default(cuid())
+  name        String
+  slug        String  @unique
+  description String?
+  logoUrl     String? @map("logo_url")
+
+  ownerId String @map("owner_id")
+  owner   User   @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relationships
+  members       WorkspaceMember[]
+  projects      Project[]
+  teams         Team[]
+  labels        Label[]
+  invites       Invite[]
+  activityLogs  ActivityLog[]
+
+  @@map("workspaces")
+}
+
+/// Join table between Users and Workspaces with role information.
+model WorkspaceMember {
+  id   String   @id @default(cuid())
+  role UserRole @default(MEMBER)
+
+  userId      String @map("user_id")
+  workspaceId String @map("workspace_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  @@unique([userId, workspaceId])
+  @@map("workspace_members")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  PROJECTS                                                               ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// A project groups related tasks and tracks overall progress.
+model Project {
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  status      ProjectStatus @default(ACTIVE)
+  progress    Int           @default(0) // 0–100 percent
+  color       String?       @default("from-indigo-500 to-indigo-600") // Tailwind gradient classes
+  dueDate     DateTime?     @map("due_date")
+  startDate   DateTime?     @map("start_date")
+
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  creatorId String @map("creator_id")
+  creator   User   @relation("ProjectCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relationships
+  tasks          Task[]
+  members        ProjectMember[]
+  milestones     Milestone[]
+  activityLogs   ActivityLog[]
+  calendarEvents CalendarEvent[]
+
+  @@index([workspaceId])
+  @@index([status])
+  @@map("projects")
+}
+
+/// Join table mapping Users to Projects with project-scoped roles.
+model ProjectMember {
+  id   String   @id @default(cuid())
+  role UserRole @default(MEMBER)
+
+  userId    String  @map("user_id")
+  projectId String  @map("project_id")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  @@unique([userId, projectId])
+  @@map("project_members")
+}
+
+/// Key milestones within a project for tracking major deliverables.
+model Milestone {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  dueDate     DateTime? @map("due_date")
+  completed   Boolean   @default(false)
+  completedAt DateTime? @map("completed_at")
+
+  projectId String  @map("project_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([projectId])
+  @@map("milestones")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  TASKS                                                                  ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// Individual work item on the Kanban board.
+model Task {
+  id          String       @id @default(cuid())
+  title       String
+  description String?
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  dueDate     DateTime?    @map("due_date")
+  position    Int          @default(0) // Ordering within a Kanban column
+  completedAt DateTime?    @map("completed_at")
+
+  projectId String  @map("project_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  assigneeId String? @map("assignee_id")
+  assignee   User?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  creatorId String @map("creator_id")
+  creator   User   @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relationships
+  comments     Comment[]
+  taskLabels   TaskLabel[]
+  activityLogs ActivityLog[]
+
+  @@index([projectId])
+  @@index([assigneeId])
+  @@index([status])
+  @@index([priority])
+  @@map("tasks")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  TEAMS                                                                  ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// A team groups workspace members by department or function.
+model Team {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  department  String? // e.g. "Engineering", "Design", "Leadership"
+
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relationships
+  members TeamMember[]
+
+  @@index([workspaceId])
+  @@map("teams")
+}
+
+/// Join table mapping Users to Teams with team-specific roles.
+model TeamMember {
+  id   String   @id @default(cuid())
+  role UserRole @default(MEMBER)
+
+  userId String @map("user_id")
+  teamId String @map("team_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  @@unique([userId, teamId])
+  @@map("team_members")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  LABELS / TAGS                                                          ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// Workspace-scoped labels that can be attached to tasks.
+model Label {
+  id    String @id @default(cuid())
+  name  String
+  color String @default("#6366f1") // Hex color for UI rendering
+
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relationships
+  taskLabels TaskLabel[]
+
+  @@unique([name, workspaceId])
+  @@map("labels")
+}
+
+/// Many-to-many join between Tasks and Labels.
+model TaskLabel {
+  id String @id @default(cuid())
+
+  taskId  String @map("task_id")
+  labelId String @map("label_id")
+  task    Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label   Label  @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, labelId])
+  @@map("task_labels")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  COMMENTS                                                               ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// Threaded comments on tasks (supports replies via parentId).
+model Comment {
+  id      String @id @default(cuid())
+  content String
+
+  taskId String @map("task_id")
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  authorId String @map("author_id")
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  parentId String?  @map("parent_id")
+  parent   Comment? @relation("CommentThread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  Comment[] @relation("CommentThread")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([taskId])
+  @@map("comments")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  NOTIFICATIONS                                                          ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// User-facing notification entries.
+model Notification {
+  id    String           @id @default(cuid())
+  title String
+  desc  String           @map("description")
+  type  NotificationType @default(SYSTEM)
+  read  Boolean          @default(false)
+
+  /// Optional deep-link to the related resource (e.g. "/projects/abc" or "/tasks/xyz")
+  linkUrl String? @map("link_url")
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  CALENDAR EVENTS                                                        ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// Calendar events — can be standalone or linked to a project.
+model CalendarEvent {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  startTime   DateTime @map("start_time")
+  endTime     DateTime @map("end_time")
+  allDay      Boolean  @default(false) @map("all_day")
+  color       String?  @default("#6366f1") // Hex color for calendar rendering
+  location    String?
+
+  projectId String?  @map("project_id")
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  creatorId String @map("creator_id")
+  creator   User   @relation("EventCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relationships
+  attendees EventAttendee[]
+
+  @@index([startTime, endTime])
+  @@map("calendar_events")
+}
+
+/// Join table for calendar event attendees.
+model EventAttendee {
+  id       String  @id @default(cuid())
+  accepted Boolean @default(false)
+
+  eventId String        @map("event_id")
+  event   CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@map("event_attendees")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  ACTIVITY LOG  (Audit trail for Reports & Dashboard)                    ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// Immutable audit log entries for workspace-wide activity tracking and reports.
+model ActivityLog {
+  id          String         @id @default(cuid())
+  action      ActivityAction
+  entityType  String         @map("entity_type")  // e.g. "Project", "Task", "Team"
+  entityId    String         @map("entity_id")     // ID of the affected entity
+  description String?
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  /// Optional direct FK to project/task for fast filtering
+  projectId String?  @map("project_id")
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  taskId String? @map("task_id")
+  task   Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([workspaceId, createdAt])
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
+}
+
+// ╔═══════════════════════════════════════════════════════════════════════════╗
+// ║  INVITES                                                                ║
+// ╚═══════════════════════════════════════════════════════════════════════════╝
+
+/// Workspace invitations sent to new or existing users.
+model Invite {
+  id     String       @id @default(cuid())
+  email  String
+  role   UserRole     @default(MEMBER)
+  status InviteStatus @default(PENDING)
+  token  String       @unique @default(cuid()) // Unique token for invite link
+
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  senderId String @map("sender_id")
+  sender   User   @relation("InviteSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  expiresAt DateTime  @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([email, workspaceId])
+  @@map("invites")
 }

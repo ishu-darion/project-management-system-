@@ -5,19 +5,18 @@ import { Providers } from "../providers/providers";
 
 export const metadata: Metadata = {
   title: {
-    default: "Project Management System",
-    template: "%s | Project Management System",
+    default: "Darion — Project Management",
+    template: "%s | Darion",
   },
   description:
-    "Enterprise Project Management System built with Next.js 16.",
+    "Enterprise-grade project management platform. Track projects, manage tasks, and collaborate with your team.",
   keywords: [
     "Project Management",
     "Tasks",
     "Kanban",
     "Dashboard",
-    "Next.js",
-    "Supabase",
-    "Prisma",
+    "Team Collaboration",
+    "Darion",
   ],
 };
 
@@ -29,6 +28,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      className="dark"
       suppressHydrationWarning
     >
       <body>

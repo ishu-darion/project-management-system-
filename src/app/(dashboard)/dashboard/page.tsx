@@ -1,52 +1,80 @@
-import "@/styles/pm-dashboard.css";
+"use client";
 
-// Fallback inline AnalyticsChart to avoid build-time module resolution errors
-// when the optional chart component is missing in some environments.
-const AnalyticsChart = () => (
-  <div className="analytics-chart-placeholder">Chart unavailable</div>
-);
-
-const Performance = () => (
-  <section className="pm-dashboard__performance-placeholder">
-    <h2>Performance</h2>
-    <p>Performance details unavailable</p>
-  </section>
-);
-
-import dynamic from "next/dynamic";
-
-// Use a safe placeholder for Deadlines if the component is unavailable.
-const Deadlines = dynamic(
-  () => Promise.resolve(() => (
-    <section className="deadlines-placeholder">
-      <h3>Deadlines</h3>
-      <p>Deadlines unavailable</p>
-    </section>
-  )),
-  { ssr: false }
-);
-
-// NOTE: This route is a functional dashboard page; if optional chart deps fail to resolve in
-// the current environment, Next may surface it as a 404/not-found during dev.
-// Keeping these imports direct ensures the route module is discoverable by Next.
+import AnalyticsChart from "@/components/dashboard/AnalyticsChart";
+import Performance from "@/components/dashboard/Performance";
+import Deadlines from "@/components/dashboard/Deadlines";
+import OverviewCard from "@/components/dashboard/OverviewCards";
+import RecentProjects from "@/components/dashboard/RecentProjects";
+import RecentTasks from "@/components/dashboard/RecentTasks";
+import { FolderKanban, CheckSquare, Users, Calendar, Loader2 } from "lucide-react";
+import { useDashboard } from "@/hooks/useDashboard";
 
 export default function Dashboard() {
+  const { stats, recentProjects, recentTasks, loading } = useDashboard();
+
+  if (loading && recentProjects.length === 0) {
+    return (
+      <div className="flex h-[calc(100vh-10rem)] w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
+      </div>
+    );
+  }
+
   return (
-    <div className="pm-dashboard">
-      <div className="pm-dashboard__top">
-        <h1 className="pm-dashboard__title">Dashboard</h1>
-        <p className="pm-dashboard__subtitle">Monitor your workspace performance</p>
+    <div className="space-y-6">
+      {/* Overview Cards Grid */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <OverviewCard
+          title="Active Projects"
+          value={String(stats.activeProjects)}
+          change="Live Sync"
+          type="positive"
+          description="Active projects in database"
+          icon={FolderKanban}
+        />
+        <OverviewCard
+          title="Tasks Completed"
+          value={String(stats.tasksCompleted)}
+          change="Live Sync"
+          type="positive"
+          description="Completed tasks"
+          icon={CheckSquare}
+        />
+        <OverviewCard
+          title="Team Members"
+          value={String(stats.teamMembers)}
+          change="Live Sync"
+          type="neutral"
+          description="Registered users"
+          icon={Users}
+        />
+        <OverviewCard
+          title="Upcoming Deadlines"
+          value={String(stats.upcomingDeadlines)}
+          change="Live Sync"
+          type="negative"
+          description="Tasks with active deadlines"
+          icon={Calendar}
+        />
       </div>
 
-      <div className="analytics-layout">
-        <AnalyticsChart />
+      {/* Analytics & Side Stack */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <AnalyticsChart />
+        </div>
 
-        <div className="pm-dashboard__right-stack">
+        <div className="flex flex-col gap-6">
           <Performance />
           <Deadlines />
         </div>
       </div>
+
+      {/* Bottom Grid for Recent items */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <RecentProjects projects={recentProjects} />
+        <RecentTasks tasks={recentTasks} />
+      </div>
     </div>
   );
 }
-

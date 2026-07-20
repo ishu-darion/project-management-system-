@@ -5,68 +5,50 @@ import {
   CalendarDays,
   Users,
   BarChart3,
-  Files,
-  MessageSquare,
   Settings,
   UserCircle,
-  LucideIcon,
+  Bell,
+  type LucideIcon,
 } from "lucide-react";
 
 export interface NavigationItem {
   title: string;
   href: string;
   icon: LucideIcon;
+  badge?: number;
 }
 
-export const navigation: NavigationItem[] = [
+export interface NavigationGroup {
+  label: string;
+  items: NavigationItem[];
+}
+
+export const navigationGroups: NavigationGroup[] = [
   {
-    title: "Dashboard",
-    href: "/dashboard",
-    icon: LayoutDashboard,
+    label: "Main",
+    items: [
+      { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { title: "Projects", href: "/projects", icon: FolderKanban },
+      { title: "Tasks", href: "/tasks", icon: CheckSquare, badge: 3 },
+    ],
   },
   {
-    title: "Projects",
-    href: "/projects",
-    icon: FolderKanban,
+    label: "Workspace",
+    items: [
+      { title: "Teams", href: "/teams", icon: Users },
+      { title: "Calendar", href: "/calendar", icon: CalendarDays },
+      { title: "Reports", href: "/reports", icon: BarChart3 },
+      { title: "Notifications", href: "/notifications", icon: Bell, badge: 5 },
+    ],
   },
   {
-    title: "Tasks",
-    href: "/tasks",
-    icon: CheckSquare,
-  },
-  {
-    title: "Calendar",
-    href: "/calendar",
-    icon: CalendarDays,
-  },
-  {
-    title: "Teams",
-    href: "/teams",
-    icon: Users,
-  },
-  {
-    title: "Reports",
-    href: "/reports",
-    icon: BarChart3,
-  },
-  {
-    title: "Files",
-    href: "/files",
-    icon: Files,
-  },
-  {
-    title: "Messages",
-    href: "/messages",
-    icon: MessageSquare,
-  },
-  {
-    title: "Profile",
-    href: "/profile",
-    icon: UserCircle,
-  },
-  {
-    title: "Settings",
-    href: "/settings",
-    icon: Settings,
+    label: "Account",
+    items: [
+      { title: "Profile", href: "/profile", icon: UserCircle },
+      { title: "Settings", href: "/settings", icon: Settings },
+    ],
   },
 ];
+
+// Flat list for backward compatibility
+export const navigation: NavigationItem[] = navigationGroups.flatMap((g) => g.items);
